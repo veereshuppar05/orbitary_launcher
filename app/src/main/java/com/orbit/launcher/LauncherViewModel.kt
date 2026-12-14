@@ -143,7 +143,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     companion object {
-        const val MAX_DOCK = 4
+        const val MAX_DOCK = 5
         private const val KEY_HOME = "home"
         private const val KEY_DOCK = "dock"
         private const val KEY_KNOWN = "known"
