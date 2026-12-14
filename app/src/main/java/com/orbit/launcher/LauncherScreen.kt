@@ -10,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -71,8 +72,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
-private const val COLUMNS = 4
+private const val COLUMNS = 5
 private val ICON_SHAPE = RoundedCornerShape(percent = 28)
 
 private data class MenuAction(
@@ -113,7 +115,7 @@ fun LauncherRoot(vm: LauncherViewModel) {
             homeTick = homeTick,
             onLaunch = { vm.launch(it) },
             onLongPress = { menuApp = it },
-            onOpenDrawer = { drawerOpen = true },
+            onOpenDrawer = {},
         )
 
         AnimatedVisibility(
@@ -181,6 +183,7 @@ private fun HomeScreen(
                 )
             },
     ) {
+        ColorOsClockWidget()
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
@@ -243,7 +246,8 @@ private fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(32.dp))
-                        .background(Color.White.copy(alpha = 0.2f))
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .border(1.dp, Color.White.copy(alpha = 0.30f), RoundedCornerShape(32.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -253,6 +257,37 @@ private fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ColorOsClockWidget() {
+    var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = java.time.LocalDateTime.now()
+            delay(30_000)
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 26.dp, end = 26.dp, top = 18.dp, bottom = 10.dp),
+    ) {
+        Text(
+            text = now.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+            color = Color.White,
+            fontSize = 54.sp,
+            fontWeight = FontWeight.Light,
+            letterSpacing = (-2).sp,
+            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.18f), Offset(0f, 2f), 8f)),
+        )
+        Text(
+            text = now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM")),
+            color = Color.White.copy(alpha = 0.88f),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 
