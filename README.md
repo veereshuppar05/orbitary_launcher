@@ -1,18 +1,22 @@
-# Orbit Launcher
+# ColorOS-inspired Home for Android
 
-An Android home-screen launcher inspired by the HyperOS launcher style (original code and artwork).
+A standalone Android home-screen launcher inspired by the clean layout and visual language of OPPO ColorOS. This is an original third-party launcher, not OPPO software and not an exact port of ColorOS 17.
 
-**Features in this version:** paged home screen, dock, swipe-up app drawer with search,
-long-press menu (add/remove from home or dock, app info, uninstall), animated press effect,
-wallpaper shows through, auto-adds newly installed apps. Requires Android 8.0+ (API 26).
+## Current build
+- Five-column paged home screen
+- Automatically places installed apps directly on the home screen (no app drawer gesture)
+- Large digital clock and date header
+- Translucent glass-style dock with up to five apps
+- Long-press app actions: remove/add to home or dock, app info, uninstall
+- Wallpaper shows through the launcher
+- Automatically detects newly installed and removed apps
+- Android 8.0+ (API 26)
 
-## Get the APK (no Android Studio needed)
+## Build APK with GitHub Actions
+1. Open the **Actions** tab in this repository.
+2. Select **Build APK** and wait for the workflow to finish.
+3. Open the successful run and download the **orbit-launcher-debug-apk** artifact.
+4. Extract the ZIP and install `app-debug.apk` on your Android phone.
+5. Set **Orbit Launcher** as the default Home app.
 
-1. Create a new empty repository on GitHub.
-2. Upload every file in this folder to it, including the hidden `.github` folder.
-3. Open the repo's **Actions** tab, then **Build APK**. It starts on push; or click **Run workflow**.
-4. When the run turns green (about 3-6 minutes), open it and download **orbit-launcher-debug-apk** from *Artifacts*.
-5. Unzip it, copy `app-debug.apk` to your phone, and install it (allow "install unknown apps" when asked).
-6. Press Home, choose **Orbit Launcher**, then **Always**.
-
-If the build fails, open the failed step in Actions, copy the error text, and send it to Claude.
+The APK is a debug build. Android may ask you to allow installation from the browser or file manager.
