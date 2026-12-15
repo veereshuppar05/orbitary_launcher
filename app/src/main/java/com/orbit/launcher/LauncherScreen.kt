@@ -43,6 +43,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,12 +94,21 @@ fun LauncherRoot(vm: LauncherViewModel) {
     val homeKeys by vm.homeKeys.collectAsState()
     val dockKeys by vm.dockKeys.collectAsState()
     val homeTick by vm.homeTick.collectAsState()
+    val hiddenKeys by vm.hiddenKeys.collectAsState()
+    val gridColumns by vm.gridColumns.collectAsState()
+    val iconSize by vm.iconSize.collectAsState()
+    val showLabels by vm.showLabels.collectAsState()
+    val alphabetical by vm.alphabetical.collectAsState()
 
     val byKey = remember(apps) { apps.associateBy { it.key } }
-    val homeApps = remember(homeKeys, byKey) { homeKeys.mapNotNull { byKey[it] } }
+    val homeApps = remember(homeKeys, byKey, alphabetical) {
+        val visible = homeKeys.mapNotNull { byKey[it] }
+        if (alphabetical) visible.sortedBy { it.label.lowercase() } else visible
+    }
     val dockApps = remember(dockKeys, byKey) { dockKeys.mapNotNull { byKey[it] } }
 
     var drawerOpen by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
     var menuApp by remember { mutableStateOf<AppInfo?>(null) }
 
     LaunchedEffect(homeTick) {
@@ -104,8 +118,12 @@ fun LauncherRoot(vm: LauncherViewModel) {
         }
     }
 
-    BackHandler(enabled = drawerOpen || menuApp != null) {
-        if (menuApp != null) menuApp = null else drawerOpen = false
+    BackHandler(enabled = drawerOpen || menuApp != null || settingsOpen) {
+        when {
+            menuApp != null -> menuApp = null
+            settingsOpen -> settingsOpen = false
+            else -> drawerOpen = false
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -116,6 +134,10 @@ fun LauncherRoot(vm: LauncherViewModel) {
             onLaunch = { vm.launch(it) },
             onLongPress = { menuApp = it },
             onOpenDrawer = {},
+            columns = gridColumns,
+            iconSize = iconSize,
+            showLabels = showLabels,
+            onOpenSettings = { settingsOpen = true },
         )
 
         AnimatedVisibility(
@@ -131,6 +153,23 @@ fun LauncherRoot(vm: LauncherViewModel) {
                 },
                 onLongPress = { menuApp = it },
                 onClose = { drawerOpen = false },
+            )
+        }
+
+        if (settingsOpen) {
+            LauncherSettings(
+                apps = apps,
+                hiddenKeys = hiddenKeys.toSet(),
+                columns = gridColumns,
+                iconSize = iconSize,
+                showLabels = showLabels,
+                alphabetical = alphabetical,
+                onColumnsChange = vm::setGridColumns,
+                onIconSizeChange = vm::setIconSize,
+                onLabelsChange = vm::setShowLabels,
+                onAlphabeticalChange = vm::setAlphabetical,
+                onHiddenChange = vm::setHidden,
+                onDismiss = { settingsOpen = false },
             )
         }
 
@@ -166,6 +205,10 @@ private fun HomeScreen(
     onLaunch: (AppInfo) -> Unit,
     onLongPress: (AppInfo) -> Unit,
     onOpenDrawer: () -> Unit,
+    columns: Int,
+    iconSize: Int,
+    showLabels: Boolean,
+    onOpenSettings: () -> Unit,
 ) {
     val currentOpenDrawer by rememberUpdatedState(onOpenDrawer)
 
@@ -183,15 +226,15 @@ private fun HomeScreen(
                 )
             },
     ) {
-        ColorOsClockWidget()
+        ColorOsClockWidget(onSettingsClick = onOpenSettings)
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
         ) {
-            val rowHeight = 96.dp
+            val rowHeight = (iconSize + if (showLabels) 40 else 24).dp
             val rows = maxOf(1, ((maxHeight - 28.dp) / rowHeight).toInt())
-            val perPage = COLUMNS * rows
+            val perPage = columns * rows
             val pages = remember(homeApps, perPage) {
                 homeApps.chunked(perPage).ifEmpty { listOf(emptyList()) }
             }
@@ -216,7 +259,7 @@ private fun HomeScreen(
                                     .fillMaxWidth()
                                     .height(rowHeight),
                             ) {
-                                for (i in 0 until COLUMNS) {
+                                for (i in 0 until columns) {
                                     Box(
                                         modifier = Modifier
                                             .weight(1f)
@@ -224,7 +267,7 @@ private fun HomeScreen(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         rowApps.getOrNull(i)?.let { app ->
-                                            AppIcon(app, true, onLaunch, onLongPress)
+                                            AppIcon(app, showLabels, onLaunch, onLongPress, iconSize = iconSize)
                                         }
                                     }
                                 }
@@ -252,7 +295,7 @@ private fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     dockApps.forEach { app ->
-                        AppIcon(app, false, onLaunch, onLongPress)
+                        AppIcon(app, false, onLaunch, onLongPress, iconSize = iconSize)
                     }
                 }
             }
@@ -261,7 +304,7 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun ColorOsClockWidget() {
+private fun ColorOsClockWidget(onSettingsClick: () -> Unit) {
     var now by remember { mutableStateOf(java.time.LocalDateTime.now()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -269,25 +312,40 @@ private fun ColorOsClockWidget() {
             delay(30_000)
         }
     }
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = 26.dp, end = 26.dp, top = 18.dp, bottom = 10.dp),
+            .padding(start = 26.dp, end = 22.dp, top = 18.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = now.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
-            color = Color.White,
-            fontSize = 54.sp,
-            fontWeight = FontWeight.Light,
-            letterSpacing = (-2).sp,
-            style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.18f), Offset(0f, 2f), 8f)),
-        )
-        Text(
-            text = now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM")),
-            color = Color.White.copy(alpha = 0.88f),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-        )
+        Column {
+            Text(
+                text = now.format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")),
+                color = Color.White,
+                fontSize = 56.sp,
+                fontWeight = FontWeight.Light,
+                letterSpacing = (-2).sp,
+                style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = 0.18f), Offset(0f, 2f), 8f)),
+            )
+            Text(
+                text = now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM")),
+                color = Color.White.copy(alpha = 0.88f),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.18f))
+                .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape)
+                .clickable(onClick = onSettingsClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("⚙", color = Color.White, fontSize = 22.sp)
+        }
     }
 }
 
@@ -323,6 +381,7 @@ private fun AppIcon(
     onLaunch: (AppInfo) -> Unit,
     onLongPress: (AppInfo) -> Unit,
     modifier: Modifier = Modifier,
+    iconSize: Int = 56,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -344,7 +403,7 @@ private fun AppIcon(
             bitmap = app.icon,
             contentDescription = app.label,
             modifier = Modifier
-                .size(56.dp)
+                .size(iconSize.dp)
                 .clip(ICON_SHAPE),
         )
         if (showLabel) {
@@ -546,5 +605,131 @@ private fun AppMenu(
                 )
             }
         }
+    }
+}
+
+
+@Composable
+private fun LauncherSettings(
+    apps: List<AppInfo>,
+    hiddenKeys: Set<String>,
+    columns: Int,
+    iconSize: Int,
+    showLabels: Boolean,
+    alphabetical: Boolean,
+    onColumnsChange: (Int) -> Unit,
+    onIconSizeChange: (Int) -> Unit,
+    onLabelsChange: (Boolean) -> Unit,
+    onAlphabeticalChange: (Boolean) -> Unit,
+    onHiddenChange: (AppInfo, Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.58f))
+            .systemBarsPadding()
+            .padding(18.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 440.dp)
+                .heightIn(max = 680.dp)
+                .clip(RoundedCornerShape(30.dp))
+                .background(Color(0xFFF5F5F8).copy(alpha = 0.98f))
+                .verticalScroll(rememberScrollState())
+                .padding(22.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column {
+                    Text("Home settings", color = Color(0xFF17171B), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                    Text("Make Orbit feel like yours", color = Color(0xFF777780), fontSize = 13.sp)
+                }
+                Text(
+                    "Done",
+                    color = Color(0xFF2768C8),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp),
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
+            Text("Home screen grid", color = Color(0xFF27272D), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(4, 5, 6).forEach { value ->
+                    val selected = columns == value
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(if (selected) Color(0xFFDCEAFF) else Color(0xFFE9E9EE))
+                            .clickable { onColumnsChange(value) }
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("$value columns", color = if (selected) Color(0xFF1559B2) else Color(0xFF33333A), fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Icon size", color = Color(0xFF27272D), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("$iconSize dp", color = Color(0xFF686872), fontSize = 13.sp)
+            }
+            Slider(
+                value = iconSize.toFloat(),
+                onValueChange = { onIconSizeChange(it.toInt()) },
+                valueRange = 44f..72f,
+            )
+
+            SettingsSwitchRow("Show app names", showLabels, onLabelsChange)
+            SettingsSwitchRow("Sort home apps A–Z", alphabetical, onAlphabeticalChange)
+
+            Spacer(Modifier.height(18.dp))
+            Text("App visibility", color = Color(0xFF27272D), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Hidden apps stay installed and can be shown here again.", color = Color(0xFF777780), fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            apps.forEach { app ->
+                val hidden = app.key in hiddenKeys
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onHiddenChange(app, !hidden) }
+                        .padding(vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Image(bitmap = app.icon, contentDescription = null, modifier = Modifier.size(34.dp).clip(ICON_SHAPE))
+                    Spacer(Modifier.width(12.dp))
+                    Text(app.label, color = Color(0xFF25252B), fontSize = 14.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(if (hidden) "Show" else "Hide", color = Color(0xFF2768C8), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSwitchRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, color = Color(0xFF27272D), fontSize = 14.sp)
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
