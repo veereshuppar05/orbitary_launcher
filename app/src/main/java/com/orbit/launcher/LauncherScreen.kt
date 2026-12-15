@@ -14,6 +14,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -143,6 +144,7 @@ fun LauncherRoot(vm: LauncherViewModel) {
             homeTick = homeTick,
             onLaunch = { vm.launch(it) },
             onLongPress = { menuApp = it },
+            onMoveGesture = { app, delta -> if (!alphabetical) vm.moveHomeApp(app, delta) },
             onOpenDrawer = { drawerOpen = true },
             columns = gridColumns,
             iconSize = iconSize,
@@ -241,6 +243,7 @@ private fun HomeScreen(
     homeTick: Int,
     onLaunch: (AppInfo) -> Unit,
     onLongPress: (AppInfo) -> Unit,
+    onMoveGesture: (AppInfo, Int) -> Unit,
     onOpenDrawer: () -> Unit,
     columns: Int,
     iconSize: Int,
@@ -306,7 +309,7 @@ private fun HomeScreen(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         rowApps.getOrNull(i)?.let { app ->
-                                            AppIcon(app, showLabels, onLaunch, onLongPress, iconSize = iconSize)
+                                            AppIcon(app, showLabels, onLaunch, onLongPress, onMoveGesture = onMoveGesture, iconSize = iconSize)
                                         }
                                     }
                                 }
@@ -494,16 +497,38 @@ private fun AppIcon(
     showLabel: Boolean,
     onLaunch: (AppInfo) -> Unit,
     onLongPress: (AppInfo) -> Unit,
+    onMoveGesture: ((AppInfo, Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
     iconSize: Int = 56,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.88f else 1f, label = "iconScale")
+    var dragX by remember { mutableStateOf(0f) }
+    var dragY by remember { mutableStateOf(0f) }
 
     Column(
         modifier = modifier
             .scale(scale)
+            .then(if (onMoveGesture != null) Modifier.pointerInput(app.key) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dragX = 0f; dragY = 0f },
+                    onDrag = { change, amount ->
+                        dragX += amount.x
+                        dragY += amount.y
+                        change.consume()
+                    },
+                    onDragEnd = {
+                        val delta = if (kotlin.math.abs(dragX) >= kotlin.math.abs(dragY)) {
+                            if (dragX > 0f) 1 else -1
+                        } else {
+                            if (dragY > 0f) COLUMNS else -COLUMNS
+                        }
+                        if (kotlin.math.abs(dragX) + kotlin.math.abs(dragY) > 24f) onMoveGesture.invoke(app, delta)
+                    },
+                    onDragCancel = { dragX = 0f; dragY = 0f },
+                )
+            } else Modifier)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
