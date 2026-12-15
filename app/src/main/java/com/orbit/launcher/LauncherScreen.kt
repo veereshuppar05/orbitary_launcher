@@ -63,6 +63,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -99,6 +100,7 @@ fun LauncherRoot(vm: LauncherViewModel) {
     val iconSize by vm.iconSize.collectAsState()
     val showLabels by vm.showLabels.collectAsState()
     val alphabetical by vm.alphabetical.collectAsState()
+    val wallpaperStyle by vm.wallpaperStyle.collectAsState()
 
     val byKey = remember(apps) { apps.associateBy { it.key } }
     val homeApps = remember(homeKeys, byKey, alphabetical) {
@@ -133,10 +135,11 @@ fun LauncherRoot(vm: LauncherViewModel) {
             homeTick = homeTick,
             onLaunch = { vm.launch(it) },
             onLongPress = { menuApp = it },
-            onOpenDrawer = {},
+            onOpenDrawer = { drawerOpen = true },
             columns = gridColumns,
             iconSize = iconSize,
             showLabels = showLabels,
+            wallpaperStyle = wallpaperStyle,
             onOpenSettings = { settingsOpen = true },
         )
 
@@ -146,7 +149,7 @@ fun LauncherRoot(vm: LauncherViewModel) {
             exit = slideOutVertically { it / 2 } + fadeOut(),
         ) {
             AppDrawer(
-                apps = apps,
+                apps = apps.filter { it.key !in hiddenKeys },
                 onLaunch = {
                     drawerOpen = false
                     vm.launch(it)
@@ -168,6 +171,8 @@ fun LauncherRoot(vm: LauncherViewModel) {
                 onIconSizeChange = vm::setIconSize,
                 onLabelsChange = vm::setShowLabels,
                 onAlphabeticalChange = vm::setAlphabetical,
+                wallpaperStyle = wallpaperStyle,
+                onWallpaperChange = vm::setWallpaperStyle,
                 onHiddenChange = vm::setHidden,
                 onDismiss = { settingsOpen = false },
             )
@@ -208,6 +213,7 @@ private fun HomeScreen(
     columns: Int,
     iconSize: Int,
     showLabels: Boolean,
+    wallpaperStyle: Int,
     onOpenSettings: () -> Unit,
 ) {
     val currentOpenDrawer by rememberUpdatedState(onOpenDrawer)
@@ -215,6 +221,7 @@ private fun HomeScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(wallpaperBrush(wallpaperStyle))
             .systemBarsPadding()
             .pointerInput(Unit) {
                 var total = 0f
@@ -621,6 +628,8 @@ private fun LauncherSettings(
     onIconSizeChange: (Int) -> Unit,
     onLabelsChange: (Boolean) -> Unit,
     onAlphabeticalChange: (Boolean) -> Unit,
+    wallpaperStyle: Int,
+    onWallpaperChange: (Int) -> Unit,
     onHiddenChange: (AppInfo, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -696,6 +705,34 @@ private fun LauncherSettings(
             SettingsSwitchRow("Sort home apps A–Z", alphabetical, onAlphabeticalChange)
 
             Spacer(Modifier.height(18.dp))
+            Text("Wallpaper style", color = Color(0xFF27272D), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("Choose a ColorOS-inspired home background.", color = Color(0xFF777780), fontSize = 12.sp)
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                listOf("Midnight", "Ocean", "Violet", "Graphite").forEachIndexed { index, label ->
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (wallpaperStyle == index) Color(0xFFDCEAFF) else Color(0xFFE9E9EE))
+                            .clickable { onWallpaperChange(index) }
+                            .padding(7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(wallpaperBrush(index))
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(label, color = if (wallpaperStyle == index) Color(0xFF1559B2) else Color(0xFF33333A), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
             Text("App visibility", color = Color(0xFF27272D), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Text("Hidden apps stay installed and can be shown here again.", color = Color(0xFF777780), fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
@@ -732,4 +769,15 @@ private fun SettingsSwitchRow(
         Text(label, color = Color(0xFF27272D), fontSize = 14.sp)
         Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
+}
+
+
+private fun wallpaperBrush(style: Int): Brush {
+    val colors = when (style.coerceIn(0, 3)) {
+        1 -> listOf(Color(0xFF064B66), Color(0xFF087E8B), Color(0xFF0A2942))
+        2 -> listOf(Color(0xFF44246D), Color(0xFF8255A6), Color(0xFF251C43))
+        3 -> listOf(Color(0xFF353942), Color(0xFF20242B), Color(0xFF101216))
+        else -> listOf(Color(0xFF243B67), Color(0xFF315C91), Color(0xFF101C37))
+    }
+    return Brush.verticalGradient(colors)
 }
