@@ -14,6 +14,9 @@ A standalone Android home-screen launcher inspired by the clean layout and visua
 - Hide and restore apps without uninstalling them
 - Optional alphabetical A–Z ordering for home icons
 - Settings panel opened from the clock header
+- Four persistent ColorOS-inspired gradient wallpaper presets
+- Swipe up on the home screen to open the app drawer
+- Hidden apps are excluded from the app drawer
 - Android 8.0+ (API 26)
 
 ## Build APK with GitHub Actions
