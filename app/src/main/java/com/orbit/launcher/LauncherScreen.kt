@@ -253,7 +253,7 @@ private fun HomeScreen(
                 ) { page ->
                     val pageApps = pages.getOrElse(page) { emptyList() }
                     Column(Modifier.fillMaxSize()) {
-                        pageApps.chunked(COLUMNS).forEach { rowApps ->
+                        pageApps.chunked(columns).forEach { rowApps ->
                             Row(
                                 Modifier
                                     .fillMaxWidth()
