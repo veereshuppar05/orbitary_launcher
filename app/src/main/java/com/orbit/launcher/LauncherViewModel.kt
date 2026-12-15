@@ -50,6 +50,38 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _wallpaperStyle = MutableStateFlow(prefs.getInt(KEY_WALLPAPER_STYLE, 0).coerceIn(0, 3))
     val wallpaperStyle: StateFlow<Int> = _wallpaperStyle.asStateFlow()
 
+    data class FolderGroup(val id: String, val name: String, val appKeys: List<String>)
+    private val _folders = MutableStateFlow(readFolders())
+    val folders: StateFlow<List<FolderGroup>> = _folders.asStateFlow()
+
+    fun createFolder(first: AppInfo, second: AppInfo) {
+        if (first.key == second.key || first.key in _dockKeys.value || second.key in _dockKeys.value) return
+        val existing = _folders.value.filterNot { first.key in it.appKeys || second.key in it.appKeys }
+        val folder = FolderGroup("folder-${System.currentTimeMillis()}", "Folder", listOf(first.key, second.key))
+        _folders.value = existing + folder
+        saveFolders()
+        commit(_homeKeys.value - first.key - second.key, _dockKeys.value)
+    }
+
+    fun removeFolder(folder: FolderGroup) {
+        _folders.value = _folders.value - folder
+        saveFolders()
+        val restored = folder.appKeys.filter { key -> _apps.value.any { it.key == key } && key !in _dockKeys.value && key !in _homeKeys.value }
+        commit(_homeKeys.value + restored, _dockKeys.value)
+    }
+
+    private fun readFolders(): List<FolderGroup> = prefs.getString(KEY_FOLDERS, "").orEmpty()
+        .split("\\n").filter { it.isNotBlank() }.mapNotNull { line ->
+            val parts = line.split("|")
+            if (parts.size < 4) null else FolderGroup(parts[0], parts[1], parts.drop(2))
+        }
+
+    private fun saveFolders() {
+        prefs.edit().putString(KEY_FOLDERS, _folders.value.joinToString("\\n") {
+            (listOf(it.id, it.name) + it.appKeys).joinToString("|")
+        }).apply()
+    }
+
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: UserHandle?) = refresh()
         override fun onPackageAdded(packageName: String?, user: UserHandle?) = refresh()
@@ -214,5 +246,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private const val KEY_SHOW_LABELS = "show_labels"
         private const val KEY_ALPHABETICAL = "alphabetical"
         private const val KEY_WALLPAPER_STYLE = "wallpaper_style"
+        private const val KEY_FOLDERS = "home_folders"
     }
 }
