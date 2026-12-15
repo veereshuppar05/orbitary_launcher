@@ -101,6 +101,7 @@ fun LauncherRoot(vm: LauncherViewModel) {
     val showLabels by vm.showLabels.collectAsState()
     val alphabetical by vm.alphabetical.collectAsState()
     val wallpaperStyle by vm.wallpaperStyle.collectAsState()
+    val folders by vm.folders.collectAsState()
 
     val byKey = remember(apps) { apps.associateBy { it.key } }
     val homeApps = remember(homeKeys, byKey, alphabetical) {
@@ -112,17 +113,22 @@ fun LauncherRoot(vm: LauncherViewModel) {
     var drawerOpen by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var menuApp by remember { mutableStateOf<AppInfo?>(null) }
+    var folderSource by remember { mutableStateOf<AppInfo?>(null) }
+    var openedFolder by remember { mutableStateOf<LauncherViewModel.FolderGroup?>(null) }
 
     LaunchedEffect(homeTick) {
         if (homeTick > 0) {
             drawerOpen = false
             menuApp = null
+            openedFolder = null
         }
     }
 
-    BackHandler(enabled = drawerOpen || menuApp != null || settingsOpen) {
+    BackHandler(enabled = drawerOpen || menuApp != null || settingsOpen || folderSource != null || openedFolder != null) {
         when {
             menuApp != null -> menuApp = null
+            folderSource != null -> folderSource = null
+            openedFolder != null -> openedFolder = null
             settingsOpen -> settingsOpen = false
             else -> drawerOpen = false
         }
@@ -130,7 +136,9 @@ fun LauncherRoot(vm: LauncherViewModel) {
 
     Box(Modifier.fillMaxSize()) {
         HomeScreen(
-            homeApps = homeApps,
+            homeApps = homeApps.filter { app -> folders.none { app.key in it.appKeys } },
+            folders = folders,
+            onOpenFolder = { openedFolder = it },
             dockApps = dockApps,
             homeTick = homeTick,
             onLaunch = { vm.launch(it) },
@@ -192,6 +200,7 @@ fun LauncherRoot(vm: LauncherViewModel) {
                 } else if (dockKeys.size < LauncherViewModel.MAX_DOCK) {
                     add(MenuAction("Add to dock") { vm.addToDock(app) })
                 }
+                add(MenuAction("Create folder with…") { folderSource = app })
                 add(MenuAction("App info") { vm.openAppInfo(app) })
                 if (!app.isSystem) {
                     add(MenuAction("Uninstall", destructive = true) { vm.uninstall(app) })
@@ -199,12 +208,33 @@ fun LauncherRoot(vm: LauncherViewModel) {
             }
             AppMenu(app = app, actions = actions, onDismiss = { menuApp = null })
         }
+
+        folderSource?.let { source ->
+            FolderPicker(
+                apps = apps.filter { it.key != source.key && it.key !in dockKeys && it.key !in hiddenKeys },
+                source = source,
+                onPick = { other -> vm.createFolder(source, other); folderSource = null },
+                onDismiss = { folderSource = null },
+            )
+        }
+
+        openedFolder?.let { folder ->
+            FolderContents(
+                folder = folder,
+                apps = folder.appKeys.mapNotNull { key -> byKey[key] },
+                onLaunch = { vm.launch(it); openedFolder = null },
+                onRemove = { vm.removeFolder(folder); openedFolder = null },
+                onDismiss = { openedFolder = null },
+            )
+        }
     }
 }
 
 @Composable
 private fun HomeScreen(
     homeApps: List<AppInfo>,
+    folders: List<LauncherViewModel.FolderGroup>,
+    onOpenFolder: (LauncherViewModel.FolderGroup) -> Unit,
     dockApps: List<AppInfo>,
     homeTick: Int,
     onLaunch: (AppInfo) -> Unit,
@@ -286,6 +316,12 @@ private fun HomeScreen(
             }
         }
 
+        if (folders.isNotEmpty()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                folders.forEach { folder -> FolderTile(folder, onOpenFolder) }
+            }
+        }
+
         if (dockApps.isNotEmpty()) {
             Box(
                 modifier = Modifier
@@ -305,6 +341,75 @@ private fun HomeScreen(
                         AppIcon(app, false, onLaunch, onLongPress, iconSize = iconSize)
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun FolderTile(folder: LauncherViewModel.FolderGroup, onClick: (LauncherViewModel.FolderGroup) -> Unit) {
+    Column(
+        modifier = Modifier.width(72.dp).clip(RoundedCornerShape(16.dp))
+            .clickable { onClick(folder) }.padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.20f))
+            .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+            Text("▦", color = Color.White, fontSize = 32.sp)
+        }
+        Text(folder.name, color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun FolderPicker(
+    apps: List<AppInfo>,
+    source: AppInfo,
+    onPick: (AppInfo) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.62f)).systemBarsPadding().padding(24.dp),
+        verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFFF5F5F8)).padding(18.dp)) {
+            Text("Create folder", color = Color(0xFF17171B), fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            Text("Choose another app to group with ${source.label}.", color = Color(0xFF777780), fontSize = 13.sp)
+            Spacer(Modifier.height(12.dp))
+            apps.take(12).forEach { app ->
+                Row(Modifier.fillMaxWidth().clickable { onPick(app) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(app.icon, contentDescription = null, modifier = Modifier.size(34.dp).clip(ICON_SHAPE))
+                    Spacer(Modifier.width(12.dp))
+                    Text(app.label, color = Color(0xFF25252B), fontSize = 15.sp)
+                }
+            }
+            Text("Cancel", color = Color(0xFF2768C8), modifier = Modifier.align(Alignment.End).clickable(onClick = onDismiss).padding(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun FolderContents(
+    folder: LauncherViewModel.FolderGroup,
+    apps: List<AppInfo>,
+    onLaunch: (AppInfo) -> Unit,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Column(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.60f)).systemBarsPadding().padding(24.dp),
+        verticalArrangement = Arrangement.Center) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(Color(0xFFF5F5F8)).padding(18.dp)) {
+            Text(folder.name, color = Color(0xFF17171B), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(10.dp))
+            apps.forEach { app ->
+                Row(Modifier.fillMaxWidth().clickable { onLaunch(app) }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Image(app.icon, contentDescription = null, modifier = Modifier.size(38.dp).clip(ICON_SHAPE))
+                    Spacer(Modifier.width(12.dp))
+                    Text(app.label, color = Color(0xFF25252B), fontSize = 15.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Ungroup apps", color = Color(0xFFD93025), modifier = Modifier.clickable(onClick = onRemove).padding(8.dp))
+                Text("Close", color = Color(0xFF2768C8), modifier = Modifier.clickable(onClick = onDismiss).padding(8.dp))
             }
         }
     }
