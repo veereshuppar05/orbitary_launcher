@@ -191,6 +191,8 @@ fun LauncherRoot(vm: LauncherViewModel) {
             val inDock = app.key in dockKeys
             val actions = buildList {
                 if (inHome) {
+                    add(MenuAction("Move one position earlier") { vm.moveHomeApp(app, -1) })
+                    add(MenuAction("Move one position later") { vm.moveHomeApp(app, 1) })
                     add(MenuAction("Remove from home screen") { vm.removeFromHome(app) })
                 } else if (!inDock) {
                     add(MenuAction("Add to home screen") { vm.addToHome(app) })
