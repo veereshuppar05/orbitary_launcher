@@ -47,6 +47,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _alphabetical = MutableStateFlow(prefs.getBoolean(KEY_ALPHABETICAL, false))
     val alphabetical: StateFlow<Boolean> = _alphabetical.asStateFlow()
 
+    private val _wallpaperStyle = MutableStateFlow(prefs.getInt(KEY_WALLPAPER_STYLE, 0).coerceIn(0, 3))
+    val wallpaperStyle: StateFlow<Int> = _wallpaperStyle.asStateFlow()
+
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: UserHandle?) = refresh()
         override fun onPackageAdded(packageName: String?, user: UserHandle?) = refresh()
@@ -160,6 +163,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         prefs.edit().putBoolean(KEY_ALPHABETICAL, value).apply()
     }
 
+    fun setWallpaperStyle(value: Int) {
+        val safe = value.coerceIn(0, 3)
+        _wallpaperStyle.value = safe
+        prefs.edit().putInt(KEY_WALLPAPER_STYLE, safe).apply()
+    }
+
     fun launch(app: AppInfo) {
         runCatching {
             launcherApps.startMainActivity(app.component, Process.myUserHandle(), null, null)
@@ -204,5 +213,6 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private const val KEY_ICON_SIZE = "icon_size"
         private const val KEY_SHOW_LABELS = "show_labels"
         private const val KEY_ALPHABETICAL = "alphabetical"
+        private const val KEY_WALLPAPER_STYLE = "wallpaper_style"
     }
 }
