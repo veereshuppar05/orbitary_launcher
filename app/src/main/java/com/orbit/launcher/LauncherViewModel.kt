@@ -32,6 +32,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _homeTick = MutableStateFlow(0)
     val homeTick: StateFlow<Int> = _homeTick.asStateFlow()
 
+    private val _hiddenKeys = MutableStateFlow(readList(KEY_HIDDEN))
+    val hiddenKeys: StateFlow<List<String>> = _hiddenKeys.asStateFlow()
+
+    private val _gridColumns = MutableStateFlow(prefs.getInt(KEY_COLUMNS, 5).coerceIn(4, 6))
+    val gridColumns: StateFlow<Int> = _gridColumns.asStateFlow()
+
+    private val _iconSize = MutableStateFlow(prefs.getInt(KEY_ICON_SIZE, 56).coerceIn(44, 72))
+    val iconSize: StateFlow<Int> = _iconSize.asStateFlow()
+
+    private val _showLabels = MutableStateFlow(prefs.getBoolean(KEY_SHOW_LABELS, true))
+    val showLabels: StateFlow<Boolean> = _showLabels.asStateFlow()
+
+    private val _alphabetical = MutableStateFlow(prefs.getBoolean(KEY_ALPHABETICAL, false))
+    val alphabetical: StateFlow<Boolean> = _alphabetical.asStateFlow()
+
     private val callback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String?, user: UserHandle?) = refresh()
         override fun onPackageAdded(packageName: String?, user: UserHandle?) = refresh()
@@ -72,18 +87,21 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val present = allKeys.toSet()
             val firstRun = !prefs.contains(KEY_KNOWN)
 
+            val hidden = readList(KEY_HIDDEN).toSet().intersect(present)
             val dock = (if (firstRun) repository.defaultDockKeys(list) else readList(KEY_DOCK))
-                .filter { it in present }
+                .filter { it in present && it !in hidden }
             val known = readList(KEY_KNOWN).toSet().intersect(present)
             val fresh = allKeys.filter { it !in known }
-            val oldHome = readList(KEY_HOME).filter { it in present && it !in dock }
-            val home = oldHome + fresh.filter { it !in dock && it !in oldHome }
+            val oldHome = readList(KEY_HOME).filter { it in present && it !in dock && it !in hidden }
+            val home = oldHome + fresh.filter { it !in dock && it !in oldHome && it !in hidden }
 
             writeList(KEY_KNOWN, known.toList() + fresh)
+            writeList(KEY_HIDDEN, hidden.toList())
             writeList(KEY_DOCK, dock)
             writeList(KEY_HOME, home)
 
             _apps.value = list
+            _hiddenKeys.value = hidden.toList()
             _dockKeys.value = dock
             _homeKeys.value = home
         }
@@ -106,6 +124,40 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun removeFromDock(app: AppInfo) {
         commit(_homeKeys.value + app.key, _dockKeys.value - app.key)
+    }
+
+    fun setHidden(app: AppInfo, hidden: Boolean) {
+        val keys = _hiddenKeys.value.toMutableSet()
+        if (hidden) keys.add(app.key) else keys.remove(app.key)
+        _hiddenKeys.value = keys.toList()
+        writeList(KEY_HIDDEN, _hiddenKeys.value)
+        if (hidden) {
+            commit(_homeKeys.value - app.key, _dockKeys.value - app.key)
+        } else if (app.key !in _homeKeys.value && app.key !in _dockKeys.value) {
+            commit(_homeKeys.value + app.key, _dockKeys.value)
+        }
+    }
+
+    fun setGridColumns(value: Int) {
+        val safe = value.coerceIn(4, 6)
+        _gridColumns.value = safe
+        prefs.edit().putInt(KEY_COLUMNS, safe).apply()
+    }
+
+    fun setIconSize(value: Int) {
+        val safe = value.coerceIn(44, 72)
+        _iconSize.value = safe
+        prefs.edit().putInt(KEY_ICON_SIZE, safe).apply()
+    }
+
+    fun setShowLabels(value: Boolean) {
+        _showLabels.value = value
+        prefs.edit().putBoolean(KEY_SHOW_LABELS, value).apply()
+    }
+
+    fun setAlphabetical(value: Boolean) {
+        _alphabetical.value = value
+        prefs.edit().putBoolean(KEY_ALPHABETICAL, value).apply()
     }
 
     fun launch(app: AppInfo) {
@@ -147,5 +199,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         private const val KEY_HOME = "home"
         private const val KEY_DOCK = "dock"
         private const val KEY_KNOWN = "known"
+        private const val KEY_HIDDEN = "hidden"
+        private const val KEY_COLUMNS = "grid_columns"
+        private const val KEY_ICON_SIZE = "icon_size"
+        private const val KEY_SHOW_LABELS = "show_labels"
+        private const val KEY_ALPHABETICAL = "alphabetical"
     }
 }
