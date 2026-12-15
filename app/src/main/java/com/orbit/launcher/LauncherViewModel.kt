@@ -151,6 +151,16 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         commit(_homeKeys.value - app.key, _dockKeys.value)
     }
 
+    fun moveHomeApp(app: AppInfo, direction: Int) {
+        val items = _homeKeys.value.toMutableList()
+        val from = items.indexOf(app.key)
+        val to = from + direction
+        if (from < 0 || to !in items.indices) return
+        val moved = items.removeAt(from)
+        items.add(to, moved)
+        commit(items, _dockKeys.value)
+    }
+
     fun addToDock(app: AppInfo) {
         val dock = _dockKeys.value
         if (app.key in dock || dock.size >= MAX_DOCK) return
