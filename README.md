@@ -10,6 +10,10 @@ A standalone Android home-screen launcher inspired by the clean layout and visua
 - Long-press app actions: remove/add to home or dock, app info, uninstall
 - Wallpaper shows through the launcher
 - Automatically detects newly installed and removed apps
+- Persistent home settings: 4/5/6-column grid, 44–72 dp icon size, app labels on/off
+- Hide and restore apps without uninstalling them
+- Optional alphabetical A–Z ordering for home icons
+- Settings panel opened from the clock header
 - Android 8.0+ (API 26)
 
 ## Build APK with GitHub Actions
